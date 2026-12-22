@@ -11,7 +11,7 @@ metadata:
 spec:
   replicas: 2
   revisionHistoryLimit: 2
-  progressDeadlineSeconds: 25
+  progressDeadlineSeconds: 90
   strategy:
     type: RollingUpdate
     rollingUpdate:

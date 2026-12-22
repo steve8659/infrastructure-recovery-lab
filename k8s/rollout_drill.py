@@ -23,6 +23,8 @@ NODE_IMAGE = (
 WORKLOAD = Path(__file__).with_name("workload.yml")
 EXPECTED_INVENTORY = {"item": "motor-assembly", "available": 7}
 READINESS_PATH = "/spec/template/spec/containers/0/readinessProbe/httpGet/path"
+PROGRESS_DEADLINE_PATH = "/spec/progressDeadlineSeconds"
+FAULT_PROGRESS_DEADLINE_SECONDS = 25
 STARTUP_PATH = "/spec/template/spec/containers/0/args"
 CRASH_LABEL = "drill-fault=startup-exit"
 CRASH_MESSAGE = "catalog startup: inventory configuration missing"
@@ -159,23 +161,37 @@ class ServiceMonitor:
 
 
 def verify_snapshot(kubectl: Callable[..., str], phase: str) -> dict[str, Any]:
-    workload = json.loads(kubectl("get", DEPLOYMENT, "-o", "json"))
-    endpoints = json.loads(
-        kubectl("get", "endpointslice", "-l", "kubernetes.io/service-name=catalog", "-o", "json")
-    )
-    ready_endpoints = sum(
-        endpoint["conditions"].get("ready") is True
-        for item in endpoints["items"]
-        for endpoint in item["endpoints"]
-    )
-    inventory = json.loads(
-        kubectl("exec", "observer", "--", "wget", "-qO-", "-T", "4", SERVICE_URL)
-    )
-    ready = workload["status"].get("readyReplicas", 0)
-    if inventory != EXPECTED_INVENTORY or ready != 2 or ready_endpoints != 2:
+    deadline = time.monotonic() + 15
+    while True:
+        workload = current_deployment(kubectl)
+        endpoints = json.loads(kubectl(
+            "get", "endpointslice", "-l", "kubernetes.io/service-name=catalog",
+            "-o", "json", "--request-timeout=5s",
+        ))
+        ready_endpoints = sum(
+            endpoint["conditions"].get("ready") is True
+            for item in endpoints["items"]
+            for endpoint in item["endpoints"]
+        )
+        ready = workload.get("status", {}).get("readyReplicas", 0)
+        if ready == 2 and ready_endpoints == 2:
+            break
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"{phase}: expected 2 ready replicas/endpoints, observed {ready}/{ready_endpoints}"
+            )
+        # EndpointSlices can reconcile after the Deployment reports ready.
+        time.sleep(1)
+
+    try:
+        inventory = json.loads(
+            kubectl("exec", "observer", "--", "wget", "-qO-", "-T", "4", SERVICE_URL, timeout=8)
+        )
+    except (RuntimeError, subprocess.TimeoutExpired, ValueError) as error:
+        raise RuntimeError(f"{phase}: could not read Service inventory: {error}") from error
+    if inventory != EXPECTED_INVENTORY:
         raise RuntimeError(
-            f"{phase}: expected unchanged inventory and 2 ready replicas/endpoints, "
-            f"observed {inventory!r} and {ready}/{ready_endpoints}"
+            f"{phase}: expected unchanged Service inventory, observed {inventory!r}"
         )
     progressing = next(
         condition for condition in workload["status"]["conditions"]
@@ -197,7 +213,7 @@ def current_deployment(kubectl: Callable[..., str]) -> dict[str, Any]:
     return json.loads(kubectl("get", DEPLOYMENT, "-o", "json", "--request-timeout=5s"))
 
 
-def apply_fault(kubectl: Callable[..., str], patch: list[dict[str, Any]]) -> int:
+def patch_deployment(kubectl: Callable[..., str], patch: list[dict[str, Any]]) -> int:
     changed = json.loads(kubectl("patch", DEPLOYMENT, "--type=json", "-p", json.dumps(patch), "-o", "json"))
     return changed["metadata"]["generation"]
 
@@ -217,6 +233,40 @@ def wait_for_controller(kubectl: Callable[..., str], generation: int, reason: st
             return
         time.sleep(1)
     raise RuntimeError(f"Deployment did not report {reason}")
+
+
+def wait_for_healthy_rollout(
+    kubectl: Callable[..., str], expected_spec: dict[str, Any], phase: str,
+) -> None:
+    deadline = time.monotonic() + 100
+    expected_replicas = expected_spec["replicas"]
+    while True:
+        workload = current_deployment(kubectl)
+        if workload["spec"] != expected_spec:
+            raise RuntimeError(f"{phase}: Deployment spec changed while waiting for recovery")
+        status = workload.get("status", {})
+        progressing = next(
+            (condition for condition in status.get("conditions", []) if condition["type"] == "Progressing"),
+            {},
+        )
+        if (
+            status.get("observedGeneration") == workload["metadata"]["generation"]
+            and progressing.get("status") == "True"
+            and all(status.get(key) == expected_replicas for key in (
+                "replicas", "updatedReplicas", "readyReplicas", "availableReplicas",
+            ))
+        ):
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"{phase}: Deployment did not converge; reason={progressing.get('reason')}, "
+                f"generation={workload['metadata']['generation']}, "
+                f"observed={status.get('observedGeneration')}, updated={status.get('updatedReplicas', 0)}, "
+                f"ready={status.get('readyReplicas', 0)}, available={status.get('availableReplicas', 0)}"
+            )
+        # The failed revision's ProgressDeadlineExceeded condition can remain
+        # visible briefly while the controller processes a rollback.
+        time.sleep(1)
 
 
 def wait_for_crash(kubectl: Callable[..., str]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -275,12 +325,25 @@ def crash_evidence(kubectl: Callable[..., str]) -> dict[str, Any]:
     }
 
 
-def roll_back(kubectl: Callable[..., str], generation: int, revision: str, phase: str) -> dict[str, Any]:
+def roll_back(
+    kubectl: Callable[..., str], generation: int, revision: str, phase: str,
+    *, restore_progress_deadline: int | None = None,
+) -> dict[str, Any]:
     workload = current_deployment(kubectl)
     if workload["metadata"]["generation"] != generation:
-        raise RuntimeError("Deployment changed since diagnosis, so automatic rollback is unsafe")
+        raise RuntimeError(f"{phase}: Deployment changed since diagnosis, so automatic rollback is unsafe")
+    if restore_progress_deadline is not None:
+        # Rollout undo restores the Pod template, so restore this Deployment-level setting explicitly.
+        generation = patch_deployment(kubectl, [
+            {"op": "test", "path": "/metadata/generation", "value": generation},
+            {"op": "test", "path": PROGRESS_DEADLINE_PATH, "value": FAULT_PROGRESS_DEADLINE_SECONDS},
+            {"op": "replace", "path": PROGRESS_DEADLINE_PATH, "value": restore_progress_deadline},
+        ])
     kubectl("rollout", "undo", DEPLOYMENT, f"--to-revision={revision}")
-    kubectl("rollout", "status", DEPLOYMENT, "--timeout=90s", timeout=100)
+    recovering = current_deployment(kubectl)
+    if recovering["metadata"]["generation"] <= generation:
+        raise RuntimeError(f"{phase}: rollback did not create a new Deployment generation")
+    wait_for_healthy_rollout(kubectl, recovering["spec"], phase)
     snapshot = verify_snapshot(kubectl, phase)
     if snapshot["progressing_status"] != "True" or snapshot["readiness_path"] != "/ready":
         raise RuntimeError(f"{phase}: rollback did not restore the expected readiness contract")
@@ -289,16 +352,19 @@ def roll_back(kubectl: Callable[..., str], generation: int, revision: str, phase
 
 def exercise(kubectl: Callable[..., str]) -> dict[str, Any]:
     kubectl("apply", "-f", str(WORKLOAD))
-    kubectl("rollout", "status", DEPLOYMENT, "--timeout=90s", timeout=100)
+    baseline_spec = current_deployment(kubectl)["spec"]
+    baseline_deadline = baseline_spec["progressDeadlineSeconds"]
+    wait_for_healthy_rollout(kubectl, baseline_spec, "baseline")
     kubectl("wait", "--for=condition=Ready", "pod/observer", "--timeout=90s", timeout=100)
     baseline = verify_snapshot(kubectl, "baseline")
 
     with ServiceMonitor(kubectl) as monitor:
         monitor.wait_for_sample_after(0.0)
         markers = {"readiness_fault_requested": monitor.elapsed()}
-        readiness_generation = apply_fault(kubectl, [
+        readiness_generation = patch_deployment(kubectl, [
             {"op": "test", "path": READINESS_PATH, "value": "/ready"},
             {"op": "replace", "path": READINESS_PATH, "value": "/readiness-v2"},
+            {"op": "replace", "path": PROGRESS_DEADLINE_PATH, "value": FAULT_PROGRESS_DEADLINE_SECONDS},
         ])
         wait_for_controller(kubectl, readiness_generation, "ProgressDeadlineExceeded")
         stalled = verify_snapshot(kubectl, "readiness_stalled")
@@ -307,14 +373,17 @@ def exercise(kubectl: Callable[..., str]) -> dict[str, Any]:
         markers["readiness_stalled_observed"] = monitor.elapsed()
         monitor.wait_for_sample_after(markers["readiness_stalled_observed"])
         markers["readiness_rollback_requested"] = monitor.elapsed()
-        readiness_recovered = roll_back(kubectl, readiness_generation, baseline["revision"], "readiness_rolled_back")
+        readiness_recovered = roll_back(
+            kubectl, readiness_generation, baseline["revision"], "readiness_rolled_back",
+            restore_progress_deadline=baseline_deadline,
+        )
         markers["readiness_recovery_observed"] = monitor.elapsed()
         monitor.wait_for_sample_after(markers["readiness_recovery_observed"])
 
         before_crash = current_deployment(kubectl)
         known_startup = before_crash["spec"]["template"]["spec"]["containers"][0]["args"]
         markers["startup_fault_requested"] = monitor.elapsed()
-        crash_generation = apply_fault(kubectl, [
+        crash_generation = patch_deployment(kubectl, [
             {"op": "test", "path": "/metadata/generation", "value": before_crash["metadata"]["generation"]},
             {"op": "test", "path": STARTUP_PATH, "value": known_startup},
             {"op": "add", "path": "/spec/template/metadata/labels/drill-fault", "value": "startup-exit"},
@@ -352,10 +421,13 @@ def drill() -> dict[str, Any]:
         env = {**os.environ, "KUBECONFIG": kubeconfig, "KIND_EXPERIMENTAL_PROVIDER": "docker"}
 
         def kubectl(*args: str, timeout: int = 35) -> str:
-            return run(
-                "kubectl", "--kubeconfig", kubeconfig, "--context", f"kind-{cluster_name}",
-                "--namespace", NAMESPACE, *args, timeout=timeout, env=env,
-            )
+            try:
+                return run(
+                    "kubectl", "--kubeconfig", kubeconfig, "--context", f"kind-{cluster_name}",
+                    "--namespace", NAMESPACE, *args, timeout=timeout, env=env,
+                )
+            except (RuntimeError, subprocess.TimeoutExpired) as error:
+                raise RuntimeError(f"kubectl {' '.join(args[:3])}: {error}") from error
 
         try:
             run(
