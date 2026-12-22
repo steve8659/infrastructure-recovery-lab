@@ -32,7 +32,7 @@ The report includes before, incident, and after probes, client failure counts, a
 
 ## Kubernetes rollout drill
 
-Run `python3 k8s/rollout_drill.py` with Docker, kind v0.30.0, and kubectl v1.34.x. The drill rolls back three bad revisions in an isolated cluster. The first two exercise rollout protection. The third passes Pod readiness and returns HTTP 404 for inventory through the Service. The observer measures the time from a failed client response to verified inventory recovery. [Kubernetes drill and prerequisites](k8s/README.md)
+Run `python3 k8s/rollout_drill.py` with Docker, kind v0.30.0, and kubectl v1.34.x. The drill rolls back three bad revisions in an isolated cluster. In the archived run, the first two revisions exercised rollout protection. The third passed Pod readiness and produced five HTTP 404 responses through the Service. Verified inventory recovery followed the first failed response by 8.998 seconds. [Kubernetes drill and prerequisites](k8s/README.md) · [Recorded workflow evidence](k8s/EVIDENCE.md)
 
 ## Design decisions
 
@@ -45,13 +45,13 @@ flowchart LR
 ```
 
 - Liveness says the process is reachable. Readiness checks whether the application can serve its data with the current configuration.
-- The runbook validates the recovery target before moving traffic. The post-recovery invariant compares values and revisions across all seeded records.
+- The gateway accepts well-formed appended records and remembers every record it has verified. The runbook checks the candidate's readiness and verifies that those records still match before moving traffic.
 - The upstream socket timeout is 0.5 seconds. The client has 2.0 seconds, which gives the gateway time to turn an upstream stall into a 504 the runbook can interpret.
 - The local drill uses owned loopback listeners and temporary state. The Kubernetes drill scopes its operations to a new cluster and an isolated kubeconfig.
 
 ## Limitations
 
-The standby uses its own read-only SQLite snapshot taken before fault injection. The runbook uses the exact seeded fixture as its integrity reference. Replication lag, recovery of writes issued after the snapshot, and network partitions require a multi-node exercise. The upstream timeout is a socket-operation budget.
+The standby uses its own read-only SQLite snapshot taken before fault injection. Record integrity is append-only in this exercise. The gateway remembers additional rows in memory after reading them. Writes it has yet to observe require a durable replication watermark or fresh snapshot before failover can be guaranteed safe. The upstream timeout is a socket-operation budget.
 
 ## What I’d do next
 

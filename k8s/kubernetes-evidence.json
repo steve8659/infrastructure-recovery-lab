@@ -1,5 +1,5 @@
 {
-  "exercise": "readiness-drift-and-crash-loop-recovery",
+  "exercise": "rollout-and-customer-path-recovery",
   "snapshots": [
     {
       "phase": "baseline",
@@ -68,7 +68,7 @@
     }
   ],
   "startup_diagnosis": {
-    "pod": "catalog-596b6d7458-974vx",
+    "pod": "catalog-596b6d7458-g5rz5",
     "waiting_reason": "CrashLoopBackOff",
     "restart_count": 1,
     "previous_exit_code": 42,
@@ -81,7 +81,7 @@
     "events": [
       {
         "reason": "Scheduled",
-        "message": "Successfully assigned rollout-drill/catalog-596b6d7458-974vx to rollout-drill-dedd4d055a33-control-plane",
+        "message": "Successfully assigned rollout-drill/catalog-596b6d7458-g5rz5 to rollout-drill-a37c835a6182-control-plane",
         "count": 1
       },
       {
@@ -101,285 +101,438 @@
       },
       {
         "reason": "BackOff",
-        "message": "Back-off restarting failed container catalog in pod catalog-596b6d7458-974vx_rollout-drill(ea5e71d2-ba4e-4191-94e7-370c915f1651)",
+        "message": "Back-off restarting failed container catalog in pod catalog-596b6d7458-g5rz5_rollout-drill(e3e9551b-b744-4d9e-a385-ba6666255138)",
         "count": 2
       }
     ]
   },
   "rollout_markers_seconds": {
-    "readiness_fault_requested": 0.397,
-    "readiness_stalled_observed": 26.8,
-    "readiness_rollback_requested": 27.298,
-    "readiness_recovery_observed": 27.802,
-    "startup_fault_requested": 28.335,
-    "startup_crash_observed": 33.197,
-    "startup_rollback_requested": 34.297,
-    "startup_recovery_observed": 34.94
+    "readiness_fault_requested": 0.499,
+    "readiness_stalled_observed": 27.896,
+    "readiness_rollback_requested": 28.299,
+    "readiness_recovery_observed": 29.0,
+    "startup_fault_requested": 29.453,
+    "startup_crash_observed": 34.995,
+    "startup_rollback_requested": 35.395,
+    "startup_recovery_observed": 36.247
   },
   "service_probes": {
     "client": "pod/observer",
     "requested_interval_seconds": 1.0,
-    "observed_span_seconds": 35.298,
+    "observed_span_seconds": 37.299,
     "maximum_gap_between_starts_seconds": 1.0,
-    "sample_count": 36,
+    "sample_count": 38,
     "http_404_count": 0,
     "failure_count": 0,
-    "median_probe_latency_ms": 294.748,
-    "max_probe_latency_ms": 397.197,
+    "median_probe_latency_ms": 392.759,
+    "max_probe_latency_ms": 791.693,
     "samples": [
       {
         "started_seconds": 0.0,
-        "latency_ms": 396.199,
+        "latency_ms": 498.157,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 1.0,
-        "latency_ms": 295.025,
+        "latency_ms": 399.294,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 2.0,
-        "latency_ms": 297.135,
+        "latency_ms": 399.067,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 3.001,
-        "latency_ms": 300.122,
+        "latency_ms": 394.289,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 4.001,
-        "latency_ms": 199.625,
+        "latency_ms": 297.587,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 5.001,
-        "latency_ms": 301.203,
+        "latency_ms": 395.039,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 6.001,
-        "latency_ms": 296.805,
+        "latency_ms": 298.269,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 7.001,
-        "latency_ms": 295.267,
+        "latency_ms": 393.414,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 8.001,
-        "latency_ms": 396.804,
+        "latency_ms": 297.186,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 9.001,
-        "latency_ms": 295.353,
+        "latency_ms": 392.502,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 10.001,
-        "latency_ms": 294.862,
+        "latency_ms": 487.828,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
-        "started_seconds": 11.002,
-        "latency_ms": 200.356,
+        "started_seconds": 11.001,
+        "latency_ms": 297.609,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 12.002,
-        "latency_ms": 294.892,
+        "latency_ms": 395.463,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 13.002,
-        "latency_ms": 295.923,
+        "latency_ms": 296.604,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 14.002,
-        "latency_ms": 295.423,
+        "latency_ms": 300.183,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 15.002,
-        "latency_ms": 394.552,
+        "latency_ms": 492.361,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 16.002,
-        "latency_ms": 200.119,
+        "latency_ms": 393.618,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 17.002,
-        "latency_ms": 393.756,
+        "latency_ms": 297.939,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
-        "started_seconds": 18.003,
-        "latency_ms": 294.835,
+        "started_seconds": 18.002,
+        "latency_ms": 393.015,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
-        "started_seconds": 19.003,
-        "latency_ms": 294.139,
+        "started_seconds": 19.002,
+        "latency_ms": 486.877,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 20.003,
-        "latency_ms": 294.39,
+        "latency_ms": 390.996,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 21.003,
-        "latency_ms": 197.184,
+        "latency_ms": 390.59,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 22.003,
-        "latency_ms": 294.189,
+        "latency_ms": 295.831,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 23.003,
-        "latency_ms": 197.798,
+        "latency_ms": 297.083,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 24.003,
-        "latency_ms": 293.681,
+        "latency_ms": 492.652,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 25.003,
-        "latency_ms": 197.129,
+        "latency_ms": 391.465,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 26.003,
-        "latency_ms": 296.459,
+        "latency_ms": 388.353,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
-        "started_seconds": 27.004,
-        "latency_ms": 294.66,
+        "started_seconds": 27.003,
+        "latency_ms": 593.919,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 28.004,
-        "latency_ms": 292.289,
+        "latency_ms": 295.263,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 29.004,
-        "latency_ms": 294.545,
+        "latency_ms": 397.6,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 30.004,
-        "latency_ms": 292.639,
+        "latency_ms": 488.745,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 31.004,
-        "latency_ms": 292.206,
+        "latency_ms": 389.854,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 32.004,
-        "latency_ms": 197.806,
+        "latency_ms": 393.625,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
         "started_seconds": 33.004,
-        "latency_ms": 397.197,
+        "latency_ms": 387.917,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
-        "started_seconds": 34.005,
-        "latency_ms": 292.23,
+        "started_seconds": 34.004,
+        "latency_ms": 791.693,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       },
       {
-        "started_seconds": 35.005,
-        "latency_ms": 292.981,
+        "started_seconds": 35.004,
+        "latency_ms": 391.056,
+        "http_status": 200,
+        "inventory_matches": true,
+        "succeeded": true
+      },
+      {
+        "started_seconds": 36.004,
+        "latency_ms": 594.867,
+        "http_status": 200,
+        "inventory_matches": true,
+        "succeeded": true
+      },
+      {
+        "started_seconds": 37.005,
+        "latency_ms": 294.141,
         "http_status": 200,
         "inventory_matches": true,
         "succeeded": true
       }
     ]
+  },
+  "customer_visible_recovery": {
+    "fault": "inventory_missing_from_ready_release",
+    "faulty_revision_http_status": 404,
+    "rollback_requested_seconds": 6.448,
+    "first_failed_response_seconds": 5.448,
+    "verified_recovery_response_seconds": 14.445,
+    "failure_to_verified_recovery_seconds": 8.998,
+    "recovered": {
+      "phase": "inventory_restored",
+      "ready_replicas": 2,
+      "ready_service_endpoints": 2,
+      "progressing_status": "True",
+      "progressing_reason": "NewReplicaSetAvailable",
+      "readiness_path": "/ready",
+      "revision": "7",
+      "inventory": {
+        "item": "motor-assembly",
+        "available": 7
+      }
+    },
+    "probes": {
+      "client": "pod/observer",
+      "requested_interval_seconds": 1.0,
+      "observed_span_seconds": 14.445,
+      "maximum_gap_between_starts_seconds": 1.0,
+      "sample_count": 15,
+      "http_404_count": 5,
+      "failure_count": 5,
+      "median_probe_latency_ms": 444.991,
+      "max_probe_latency_ms": 745.444,
+      "samples": [
+        {
+          "started_seconds": 0.0,
+          "latency_ms": 446.191,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 1.0,
+          "latency_ms": 444.991,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 2.0,
+          "latency_ms": 350.9,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 3.001,
+          "latency_ms": 447.356,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 4.001,
+          "latency_ms": 350.079,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 5.001,
+          "latency_ms": 446.883,
+          "http_status": 404,
+          "inventory_matches": false,
+          "succeeded": false
+        },
+        {
+          "started_seconds": 6.001,
+          "latency_ms": 446.728,
+          "http_status": 404,
+          "inventory_matches": false,
+          "succeeded": false
+        },
+        {
+          "started_seconds": 7.001,
+          "latency_ms": 348.493,
+          "http_status": 404,
+          "inventory_matches": false,
+          "succeeded": false
+        },
+        {
+          "started_seconds": 8.001,
+          "latency_ms": 446.206,
+          "http_status": 404,
+          "inventory_matches": false,
+          "succeeded": false
+        },
+        {
+          "started_seconds": 9.001,
+          "latency_ms": 346.507,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 10.001,
+          "latency_ms": 444.719,
+          "http_status": 404,
+          "inventory_matches": false,
+          "succeeded": false
+        },
+        {
+          "started_seconds": 11.001,
+          "latency_ms": 444.958,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 12.002,
+          "latency_ms": 745.444,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 13.002,
+          "latency_ms": 445.652,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        },
+        {
+          "started_seconds": 14.002,
+          "latency_ms": 443.615,
+          "http_status": 200,
+          "inventory_matches": true,
+          "succeeded": true
+        }
+      ]
+    }
   },
   "checks_passed": true
 }

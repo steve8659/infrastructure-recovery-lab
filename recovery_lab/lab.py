@@ -18,6 +18,7 @@ Address = tuple[str, int]
 Payload = dict[str, object]
 Handler = Callable[[str], tuple[int, Payload] | None]
 Scenario = Literal["rollout-drift", "replica-loss", "hung-upstream", "primary-data-corruption"]
+RecordIndex = dict[int, tuple[str, int]]
 
 SCENARIOS: tuple[Scenario, ...] = ("rollout-drift", "replica-loss", "hung-upstream", "primary-data-corruption")
 CLIENT_TIMEOUT_SECONDS = 2.0
@@ -80,6 +81,27 @@ def expected_records() -> list[Payload]:
         {"id": identifier, "event": event, "revision": revision}
         for identifier, event, revision in RECORDS
     ]
+
+
+def record_index(value: object) -> RecordIndex | None:
+    if not isinstance(value, list):
+        return None
+    records: RecordIndex = {}
+    for row in value:
+        if not isinstance(row, dict):
+            return None
+        identifier, event, revision = row.get("id"), row.get("event"), row.get("revision")
+        if type(identifier) is not int or identifier in records or not isinstance(event, str) or type(revision) is not int:
+            return None
+        records[identifier] = (event, revision)
+    return records
+
+
+BASELINE_RECORDS = {identifier: (event, revision) for identifier, event, revision in RECORDS}
+
+
+def includes_records(observed: RecordIndex, required: RecordIndex) -> bool:
+    return all(observed.get(identifier) == contents for identifier, contents in required.items())
 
 
 def seed_database(path: Path) -> None:
@@ -172,6 +194,8 @@ class Gateway:
     def __init__(self, backends: dict[str, LocalEndpoint]) -> None:
         self.backends = backends
         self._active = "primary"
+        self._route_generation = 0
+        self._verified = BASELINE_RECORDS.copy()
         self._lock = Lock()
 
     @property
@@ -183,22 +207,42 @@ class Gateway:
         if target not in self.backends:
             raise ValueError("Unknown controlled backend")
         with self._lock:
-            if self._active != expected_current:
-                raise RuntimeError("Recorded active route changed before mitigation")
-            self._active = target
+            self._switch_locked(expected_current, target)
+
+    def _switch_locked(self, expected_current: str, target: str) -> None:
+        if self._active != expected_current:
+            raise RuntimeError("Recorded active route changed before mitigation")
+        self._active = target
+        self._route_generation += 1
 
     def handle(self, route: str) -> tuple[int, Payload]:
         if route == "/live":
             return 200, {"status": "alive", "service": "gateway"}
         if route not in ("/ready", "/records"):
             return 404, {"error": "unknown_route"}
-        active = self.active
+        with self._lock:
+            active = self._active
+            generation = self._route_generation
+            verified_at_start = self._verified
         try:
-            return fetch(self.backends[active].address, route, timeout=UPSTREAM_TIMEOUT_SECONDS)
+            status, payload = fetch(self.backends[active].address, route, timeout=UPSTREAM_TIMEOUT_SECONDS)
         except TimeoutError:
             return 504, {"error": "upstream_timeout", "backend": active}
         except (OSError, HTTPException, ValueError):
             return 502, {"error": "upstream_unreachable", "backend": active}
+        if status == 200 and route == "/records":
+            records = record_index(payload.get("records"))
+            with self._lock:
+                if self._route_generation != generation:
+                    return 503, {"error": "route_changed", "backend": active}
+                if (
+                    records is None or not includes_records(records, verified_at_start)
+                    or any(self._verified.get(identifier, contents) != contents for identifier, contents in records.items())
+                ):
+                    payload = {**payload, "integrity_mismatch": True}
+                else:
+                    self._verified = self._verified | records
+        return status, payload
 
     def mitigate(self, expected_current: str, target: str) -> None:
         address = self.backends[target].address
@@ -207,9 +251,12 @@ class Gateway:
             data_status, data = fetch(address, "/records", timeout=UPSTREAM_TIMEOUT_SECONDS)
         except (OSError, HTTPException, ValueError) as error:
             raise RuntimeError("Mitigation target could not be probed") from error
-        if (ready_status, data_status) != (200, 200) or data.get("records") != expected_records():
-            raise RuntimeError("Mitigation target failed readiness or exact data verification")
-        self.switch(expected_current, target)
+        records = record_index(data.get("records"))
+        with self._lock:
+            if (ready_status, data_status) != (200, 200) or records is None or not includes_records(records, self._verified):
+                raise RuntimeError("Mitigation target failed readiness or exact data verification of observed records")
+            self._switch_locked(expected_current, target)
+            self._verified = records
 
 
 @dataclass(frozen=True)
@@ -289,7 +336,11 @@ def observe_phase(address: Address) -> Phase:
 
 
 def probe_matches(probe: Probe) -> bool:
-    return probe["status"] == 200 and probe["payload"].get("records") == expected_records()
+    records = record_index(probe["payload"].get("records"))
+    return (
+        probe["status"] == 200 and not probe["payload"].get("integrity_mismatch")
+        and records is not None and includes_records(records, BASELINE_RECORDS)
+    )
 
 
 def healthy(phase: Phase) -> bool:

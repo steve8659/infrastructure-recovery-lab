@@ -88,6 +88,41 @@ class RolloutDrillTests(unittest.TestCase):
             drill.verify_snapshot(kubectl, "readiness_rolled_back")
         self.assertEqual(attempts, 1)
 
+    def test_customer_recovery_requires_consecutive_verified_inventory_responses(self) -> None:
+        def kubectl(*args: str, **_: object) -> str:
+            if args[:2] == ("get", drill.DEPLOYMENT):
+                return json.dumps(deployment(4, "NewReplicaSetAvailable"))
+            if args[:2] == ("get", "endpointslice"):
+                return json.dumps({"items": [{"endpoints": [
+                    {"conditions": {"ready": True}}, {"conditions": {"ready": True}},
+                ]}]})
+            self.fail(f"Unexpected unmonitored service read: {args}")
+
+        monitor = drill.ServiceMonitor(kubectl)
+        monitor.samples.extend(
+            drill.ServiceSample(index, 50, status, healthy, healthy)
+            for index, (status, healthy) in enumerate([
+                (200, True), (404, False), (200, True), (200, False), (200, True), (200, True), (200, True),
+            ])
+        )
+        with patch.object(monitor, "elapsed", return_value=1.0):
+            check = drill.verify_snapshot(kubectl, "inventory_restored", customer_monitor=monitor)
+        self.assertEqual(check["verified_response_seconds"], 6.05)
+        self.assertEqual(check["inventory"], drill.EXPECTED_INVENTORY)
+        self.assertEqual(monitor.report()["http_404_count"], 1)
+        self.assertEqual(monitor.report()["failure_count"], 2)
+
+    def test_intermittent_success_cannot_pass_recovery_at_the_deadline(self) -> None:
+        monitor = drill.ServiceMonitor(lambda *_: "")
+        monitor.samples.extend([
+            drill.ServiceSample(0.0, 20, 404, False, False),
+            drill.ServiceSample(1.0, 20, 200, True, True),
+            drill.ServiceSample(2.0, 20, 404, False, False),
+            drill.ServiceSample(3.0, 20, 200, True, True),
+        ])
+        with self.assertRaisesRegex(RuntimeError, "did not record 3 matching Service samples"):
+            monitor.wait_for_sample_after(0.0, status=200, consecutive=3, timeout=0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
