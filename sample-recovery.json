@@ -1387,6 +1387,589 @@
         "failed_client_probes_during": 4,
         "verified_records_per_client": 6
       }
+    },
+    {
+      "detected_cause": "record_integrity_mismatch",
+      "mitigation": {
+        "action": "promote_verified_snapshot",
+        "from": "primary",
+        "to": "standby"
+      },
+      "phases": {
+        "after": {
+          "failed_client_probes": 0,
+          "gateway_liveness": {
+            "latency_ms": 1.149,
+            "payload": {
+              "service": "gateway",
+              "status": "alive"
+            },
+            "status": 200
+          },
+          "read_probes": [
+            {
+              "client": "dispatch",
+              "latency_ms": 19.045,
+              "payload": {
+                "backend": "standby",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "support",
+              "latency_ms": 9.448,
+              "payload": {
+                "backend": "standby",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "field",
+              "latency_ms": 10.596,
+              "payload": {
+                "backend": "standby",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "reporting",
+              "latency_ms": 13.29,
+              "payload": {
+                "backend": "standby",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            }
+          ],
+          "readiness": {
+            "latency_ms": 4.132,
+            "payload": {
+              "backend": "standby",
+              "status": "ready"
+            },
+            "status": 200
+          }
+        },
+        "before": {
+          "failed_client_probes": 0,
+          "gateway_liveness": {
+            "latency_ms": 1.409,
+            "payload": {
+              "service": "gateway",
+              "status": "alive"
+            },
+            "status": 200
+          },
+          "read_probes": [
+            {
+              "client": "dispatch",
+              "latency_ms": 26.36,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "support",
+              "latency_ms": 31.032,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "field",
+              "latency_ms": 24.713,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "reporting",
+              "latency_ms": 15.612,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            }
+          ],
+          "readiness": {
+            "latency_ms": 7.711,
+            "payload": {
+              "backend": "primary",
+              "status": "ready"
+            },
+            "status": 200
+          }
+        },
+        "during": {
+          "failed_client_probes": 4,
+          "gateway_liveness": {
+            "latency_ms": 1.103,
+            "payload": {
+              "service": "gateway",
+              "status": "alive"
+            },
+            "status": 200
+          },
+          "read_probes": [
+            {
+              "client": "dispatch",
+              "latency_ms": 10.979,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 1002
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "support",
+              "latency_ms": 24.808,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 1002
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "field",
+              "latency_ms": 13.584,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 1002
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "reporting",
+              "latency_ms": 10.438,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 1002
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            }
+          ],
+          "readiness": {
+            "latency_ms": 2.784,
+            "payload": {
+              "backend": "primary",
+              "status": "ready"
+            },
+            "status": 200
+          }
+        }
+      },
+      "scenario": "primary-data-corruption",
+      "timeline": [
+        {
+          "elapsed_ms": 52.08,
+          "event": "healthy_baseline_verified"
+        },
+        {
+          "elapsed_ms": 53.167,
+          "event": "local_fault_applied"
+        },
+        {
+          "elapsed_ms": 92.025,
+          "event": "customer_path_failure_confirmed"
+        },
+        {
+          "elapsed_ms": 99.368,
+          "event": "healthy_target_verified_and_route_switched"
+        },
+        {
+          "elapsed_ms": 131.646,
+          "event": "customer_path_and_all_records_verified"
+        }
+      ],
+      "verification": {
+        "detection_to_verified_recovery_ms": 39.612,
+        "exact_record_match": true,
+        "expected_records": 6,
+        "failed_client_probes_during": 4,
+        "verified_records_per_client": 6
+      }
     }
   ]
 }

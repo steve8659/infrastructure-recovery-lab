@@ -42,7 +42,7 @@ jobs:
           printf '%s  kubectl\n' "$(cat kubectl.sha256)" | sha256sum --check
           chmod +x kubectl
           printf '%s\n' "$PWD" >> "$GITHUB_PATH"
-      - name: Diagnose and roll back two failed revisions
+      - name: Verify rollout protection and recover a client-facing failure
         run: |
           status=0
           python3 k8s/rollout_drill.py > kubernetes-evidence.json || status=$?
@@ -63,6 +63,7 @@ jobs:
           report_text = Path("kubernetes-evidence.json").read_text(encoding="utf-8")
           report = json.loads(report_text)
           probes = report["service_probes"]
+          customer = report["customer_visible_recovery"]
           print("## Kubernetes rollout evidence")
           print()
           print(f"- Controller diagnosis: {report['startup_diagnosis']['waiting_reason']}")
@@ -71,6 +72,8 @@ jobs:
           print(f"- Failed samples: {probes['failure_count']}")
           print(f"- Longest sample gap: {probes['maximum_gap_between_starts_seconds']} seconds")
           print(f"- Median and maximum probe time: {probes['median_probe_latency_ms']} and {probes['max_probe_latency_ms']} ms")
+          print(f"- Customer-path 404 samples: {customer['probes']['http_404_count']}")
+          print(f"- First observed 404 to verified recovery: {customer['failure_to_verified_recovery_seconds']} seconds")
           print("\n<details>\n<summary>Full Kubernetes evidence JSON</summary>\n")
           print("```json")
           print(report_text.rstrip())

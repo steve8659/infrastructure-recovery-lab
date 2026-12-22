@@ -126,13 +126,22 @@ class ServiceMonitor:
                 self.condition.notify_all()
             self.stop.wait(max(0.0, sample.started_seconds + PROBE_INTERVAL_SECONDS - self.elapsed()))
 
-    def wait_for_sample_after(self, elapsed: float) -> None:
+    def wait_for_sample_after(self, elapsed: float, *, status: int | None = None) -> ServiceSample:
+        def observed() -> ServiceSample | None:
+            return next((
+                sample for sample in self.samples
+                if sample.started_seconds >= elapsed
+                and (
+                    status is None
+                    or sample.http_status == status and sample.succeeded == (status == 200)
+                )
+            ), None)
+
         with self.condition:
-            if not self.condition.wait_for(
-                lambda: bool(self.samples) and self.samples[-1].started_seconds >= elapsed,
-                timeout=12,
-            ):
+            sample = self.condition.wait_for(observed, timeout=12)
+            if sample is None:
                 raise RuntimeError("No observer Service sample was recorded at the checkpoint")
+            return sample
 
     def report(self) -> dict[str, Any]:
         if len(self.samples) < 2:
@@ -350,6 +359,45 @@ def roll_back(
     return snapshot
 
 
+def exercise_customer_failure(kubectl: Callable[..., str], healthy_revision: str) -> dict[str, Any]:
+    current = current_deployment(kubectl)
+    startup = current["spec"]["template"]["spec"]["containers"][0]["args"]
+    broken_startup = startup[0].replace("exec httpd", "rm /www/inventory\nexec httpd", 1)
+    if broken_startup == startup[0]:
+        raise RuntimeError("Could not prepare the missing inventory fixture")
+
+    with ServiceMonitor(kubectl) as monitor:
+        monitor.wait_for_sample_after(0.0, status=200)
+        fault_requested = monitor.elapsed()
+        generation = patch_deployment(kubectl, [
+            {"op": "test", "path": "/metadata/generation", "value": current["metadata"]["generation"]},
+            {"op": "test", "path": STARTUP_PATH, "value": startup},
+            {"op": "replace", "path": STARTUP_PATH, "value": [broken_startup]},
+        ])
+        faulty = current_deployment(kubectl)
+        wait_for_healthy_rollout(kubectl, faulty["spec"], "inventory_missing")
+        fully_rolled_out = monitor.elapsed()
+        confirmed = monitor.wait_for_sample_after(fully_rolled_out, status=404)
+        first_failure = monitor.wait_for_sample_after(fault_requested, status=404)
+
+        rollback_requested = monitor.elapsed()
+        recovered = roll_back(kubectl, generation, healthy_revision, "inventory_restored")
+        recovery = monitor.wait_for_sample_after(monitor.elapsed(), status=200)
+
+    failure_response = first_failure.started_seconds + first_failure.latency_ms / 1000
+    recovery_response = recovery.started_seconds + recovery.latency_ms / 1000
+    return {
+        "fault": "inventory_missing_from_ready_release",
+        "faulty_revision_http_status": confirmed.http_status,
+        "rollback_requested_seconds": round(rollback_requested, 3),
+        "first_failed_response_seconds": round(failure_response, 3),
+        "verified_recovery_response_seconds": round(recovery_response, 3),
+        "failure_to_verified_recovery_seconds": round(recovery_response - failure_response, 3),
+        "recovered": recovered,
+        "probes": monitor.report(),
+    }
+
+
 def exercise(kubectl: Callable[..., str]) -> dict[str, Any]:
     kubectl("apply", "-f", str(WORKLOAD))
     baseline_spec = current_deployment(kubectl)["spec"]
@@ -403,12 +451,14 @@ def exercise(kubectl: Callable[..., str]) -> dict[str, Any]:
         monitor.wait_for_sample_after(markers["startup_recovery_observed"])
 
     probes = monitor.report()
+    customer_recovery = exercise_customer_failure(kubectl, crash_recovered["revision"])
     return {
-        "exercise": "readiness-drift-and-crash-loop-recovery",
+        "exercise": "rollout-and-customer-path-recovery",
         "snapshots": [baseline, stalled, readiness_recovered, crashing, crash_recovered],
         "startup_diagnosis": diagnosis,
         "rollout_markers_seconds": {name: round(offset, 3) for name, offset in markers.items()},
         "service_probes": probes,
+        "customer_visible_recovery": customer_recovery,
         "checks_passed": probes["failure_count"] == 0,
     }
 

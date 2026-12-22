@@ -43,6 +43,20 @@ class RecoveryTests(unittest.TestCase):
     def test_hung_upstream_returns_504_then_fails_over_with_exact_data(self):
         self.assert_recovery(run_scenario("hung-upstream"), 504, "upstream_timeout", "standby")
 
+    def test_successful_http_with_corrupt_primary_data_recovers_from_independent_snapshot(self):
+        report = run_scenario("primary-data-corruption")
+        self.assertEqual(report["detected_cause"], "record_integrity_mismatch")
+        during = report["phases"]["during"]
+        self.assertEqual(during["readiness"]["status"], 200)
+        self.assertEqual(during["failed_client_probes"], 4)
+        for probe in during["read_probes"]:
+            self.assertEqual(probe["status"], 200)
+            self.assertEqual(len(probe["payload"]["records"]), len(expected_records()))
+            self.assertNotEqual(probe["payload"]["records"], expected_records())
+        for probe in report["phases"]["after"]["read_probes"]:
+            self.assertEqual(probe["payload"], {"records": expected_records(), "backend": "standby"})
+        self.assertEqual(report["mitigation"]["to"], "standby")
+
     def test_running_canary_is_not_ready_and_cannot_be_promoted(self):
         with disposable_stack() as stack:
             status, response = fetch(stack.gateway.backends["canary"].address, "/live")
