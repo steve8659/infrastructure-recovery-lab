@@ -17,9 +17,9 @@ from typing import Literal, TypedDict
 Address = tuple[str, int]
 Payload = dict[str, object]
 Handler = Callable[[str], tuple[int, Payload] | None]
-Scenario = Literal["rollout-drift", "replica-loss", "hung-upstream"]
+Scenario = Literal["rollout-drift", "replica-loss", "hung-upstream", "primary-data-corruption"]
 
-SCENARIOS: tuple[Scenario, ...] = ("rollout-drift", "replica-loss", "hung-upstream")
+SCENARIOS: tuple[Scenario, ...] = ("rollout-drift", "replica-loss", "hung-upstream", "primary-data-corruption")
 CLIENT_TIMEOUT_SECONDS = 2.0
 UPSTREAM_TIMEOUT_SECONDS = 0.5
 CLIENTS = ("dispatch", "support", "field", "reporting")
@@ -217,13 +217,20 @@ class Stack:
     gateway: Gateway
     address: Address
     stall_primary: Event
+    primary_database: Path
 
 
 @contextmanager
 def disposable_stack() -> Iterator[Stack]:
     with TemporaryDirectory(prefix="tier3-recovery-") as directory, ExitStack() as cleanup:
-        database = Path(directory, "events.sqlite3")
+        database = Path(directory, "primary.sqlite3")
+        standby_database = Path(directory, "standby.sqlite3")
         seed_database(database)
+        with (
+            closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as source,
+            closing(sqlite3.connect(standby_database)) as backup,
+        ):
+            source.backup(backup)
 
         def run_endpoint(handler: Handler) -> LocalEndpoint:
             endpoint = LocalEndpoint(handler)
@@ -243,13 +250,13 @@ def disposable_stack() -> Iterator[Stack]:
 
         backends = {
             "primary": run_endpoint(primary_handler),
-            "standby": run_endpoint(backend_handler(database, "standby", 1)),
+            "standby": run_endpoint(backend_handler(standby_database, "standby", 1)),
             "canary": run_endpoint(backend_handler(database, "canary", 2)),
         }
         gateway = Gateway(backends)
         address = run_endpoint(gateway.handle).address
         cleanup.callback(release_stalled_requests.set)
-        yield Stack(gateway, address, stall_primary)
+        yield Stack(gateway, address, stall_primary, database)
 
 
 def elapsed_ms(start: float) -> float:
@@ -311,6 +318,8 @@ def select_runbook(phase: Phase) -> Mitigation:
             return Mitigation("promote_ready_standby", "primary", "standby", "upstream_unreachable")
         case (504, "upstream_timeout", "primary"):
             return Mitigation("promote_ready_standby", "primary", "standby", "upstream_timeout")
+        case (200, None, "primary") if phase["failed_client_probes"] == len(CLIENTS):
+            return Mitigation("promote_verified_snapshot", "primary", "standby", "record_integrity_mismatch")
         case _:
             raise RuntimeError("No automatic runbook for the observed symptoms")
 
@@ -334,6 +343,9 @@ def run_scenario(scenario: Scenario) -> RunReport:
             stack.gateway.backends["primary"].close()
         elif scenario == "hung-upstream":
             stack.stall_primary.set()
+        elif scenario == "primary-data-corruption":
+            with closing(sqlite3.connect(stack.primary_database)) as database, database:
+                database.execute("UPDATE events SET revision = revision + 1000 WHERE id = 1")
         else:
             raise ValueError("Unknown recovery scenario")
 
