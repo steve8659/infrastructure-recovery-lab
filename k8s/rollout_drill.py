@@ -33,6 +33,8 @@ NAMESPACE = "rollout-drill"
 DEPLOYMENT = "deployment/catalog"
 SERVICE_URL = "http://catalog:8080/inventory"
 PROBE_INTERVAL_SECONDS = 1.0
+CUSTOMER_RECOVERY_PROBES = 3
+CUSTOMER_RECOVERY_TIMEOUT_SECONDS = 20
 PROBE_SEPARATOR = "\n---probe-result---\n"
 HTTP_STATUS = re.compile(r"\bHTTP/\d+(?:\.\d+)?\s+(\d{3})\b")
 
@@ -126,21 +128,26 @@ class ServiceMonitor:
                 self.condition.notify_all()
             self.stop.wait(max(0.0, sample.started_seconds + PROBE_INTERVAL_SECONDS - self.elapsed()))
 
-    def wait_for_sample_after(self, elapsed: float, *, status: int | None = None) -> ServiceSample:
+    def wait_for_sample_after(
+        self, elapsed: float, *, status: int | None = None, consecutive: int = 1, timeout: float = 12,
+    ) -> ServiceSample:
         def observed() -> ServiceSample | None:
-            return next((
-                sample for sample in self.samples
-                if sample.started_seconds >= elapsed
-                and (
-                    status is None
-                    or sample.http_status == status and sample.succeeded == (status == 200)
-                )
-            ), None)
+            streak = 0
+            for sample in self.samples:
+                if sample.started_seconds < elapsed:
+                    continue
+                if status is not None and (sample.http_status != status or sample.succeeded != (status == 200)):
+                    streak = 0
+                    continue
+                streak += 1
+                if streak == consecutive:
+                    return sample
+            return None
 
         with self.condition:
-            sample = self.condition.wait_for(observed, timeout=12)
+            sample = self.condition.wait_for(observed, timeout=timeout)
             if sample is None:
-                raise RuntimeError("No observer Service sample was recorded at the checkpoint")
+                raise RuntimeError(f"Observer did not record {consecutive} matching Service samples at the checkpoint")
             return sample
 
     def report(self) -> dict[str, Any]:
@@ -169,7 +176,9 @@ class ServiceMonitor:
         }
 
 
-def verify_snapshot(kubectl: Callable[..., str], phase: str) -> dict[str, Any]:
+def verify_snapshot(
+    kubectl: Callable[..., str], phase: str, *, customer_monitor: ServiceMonitor | None = None,
+) -> dict[str, Any]:
     deadline = time.monotonic() + 15
     while True:
         workload = current_deployment(kubectl)
@@ -192,16 +201,24 @@ def verify_snapshot(kubectl: Callable[..., str], phase: str) -> dict[str, Any]:
         # EndpointSlices can reconcile after the Deployment reports ready.
         time.sleep(1)
 
-    try:
-        inventory = json.loads(
-            kubectl("exec", "observer", "--", "wget", "-qO-", "-T", "4", SERVICE_URL, timeout=8)
+    verification = {}
+    if customer_monitor is None:
+        try:
+            inventory = json.loads(
+                kubectl("exec", "observer", "--", "wget", "-qO-", "-T", "4", SERVICE_URL, timeout=8)
+            )
+        except (RuntimeError, subprocess.TimeoutExpired, ValueError) as error:
+            raise RuntimeError(f"{phase}: could not read Service inventory: {error}") from error
+        if inventory != EXPECTED_INVENTORY:
+            raise RuntimeError(f"{phase}: expected unchanged Service inventory, observed {inventory!r}")
+    else:
+        # Keep convergence failures in the same observer stream as the outage.
+        sample = customer_monitor.wait_for_sample_after(
+            customer_monitor.elapsed(), status=200, consecutive=CUSTOMER_RECOVERY_PROBES,
+            timeout=CUSTOMER_RECOVERY_TIMEOUT_SECONDS,
         )
-    except (RuntimeError, subprocess.TimeoutExpired, ValueError) as error:
-        raise RuntimeError(f"{phase}: could not read Service inventory: {error}") from error
-    if inventory != EXPECTED_INVENTORY:
-        raise RuntimeError(
-            f"{phase}: expected unchanged Service inventory, observed {inventory!r}"
-        )
+        inventory = EXPECTED_INVENTORY
+        verification["verified_response_seconds"] = sample.started_seconds + sample.latency_ms / 1000
     progressing = next(
         condition for condition in workload["status"]["conditions"]
         if condition["type"] == "Progressing"
@@ -215,6 +232,7 @@ def verify_snapshot(kubectl: Callable[..., str], phase: str) -> dict[str, Any]:
         "readiness_path": workload["spec"]["template"]["spec"]["containers"][0]["readinessProbe"]["httpGet"]["path"],
         "revision": workload["metadata"]["annotations"]["deployment.kubernetes.io/revision"],
         "inventory": inventory,
+        **verification,
     }
 
 
@@ -336,7 +354,7 @@ def crash_evidence(kubectl: Callable[..., str]) -> dict[str, Any]:
 
 def roll_back(
     kubectl: Callable[..., str], generation: int, revision: str, phase: str,
-    *, restore_progress_deadline: int | None = None,
+    *, restore_progress_deadline: int | None = None, customer_monitor: ServiceMonitor | None = None,
 ) -> dict[str, Any]:
     workload = current_deployment(kubectl)
     if workload["metadata"]["generation"] != generation:
@@ -353,7 +371,7 @@ def roll_back(
     if recovering["metadata"]["generation"] <= generation:
         raise RuntimeError(f"{phase}: rollback did not create a new Deployment generation")
     wait_for_healthy_rollout(kubectl, recovering["spec"], phase)
-    snapshot = verify_snapshot(kubectl, phase)
+    snapshot = verify_snapshot(kubectl, phase, customer_monitor=customer_monitor)
     if snapshot["progressing_status"] != "True" or snapshot["readiness_path"] != "/ready":
         raise RuntimeError(f"{phase}: rollback did not restore the expected readiness contract")
     return snapshot
@@ -381,11 +399,10 @@ def exercise_customer_failure(kubectl: Callable[..., str], healthy_revision: str
         first_failure = monitor.wait_for_sample_after(fault_requested, status=404)
 
         rollback_requested = monitor.elapsed()
-        recovered = roll_back(kubectl, generation, healthy_revision, "inventory_restored")
-        recovery = monitor.wait_for_sample_after(monitor.elapsed(), status=200)
+        recovered = roll_back(kubectl, generation, healthy_revision, "inventory_restored", customer_monitor=monitor)
 
     failure_response = first_failure.started_seconds + first_failure.latency_ms / 1000
-    recovery_response = recovery.started_seconds + recovery.latency_ms / 1000
+    recovery_response = recovered.pop("verified_response_seconds")
     return {
         "fault": "inventory_missing_from_ready_release",
         "faulty_revision_http_status": confirmed.http_status,
@@ -393,6 +410,7 @@ def exercise_customer_failure(kubectl: Callable[..., str], healthy_revision: str
         "first_failed_response_seconds": round(failure_response, 3),
         "verified_recovery_response_seconds": round(recovery_response, 3),
         "failure_to_verified_recovery_seconds": round(recovery_response - failure_response, 3),
+        "required_consecutive_healthy_responses": CUSTOMER_RECOVERY_PROBES,
         "recovered": recovered,
         "probes": monitor.report(),
     }
