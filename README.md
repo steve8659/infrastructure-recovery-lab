@@ -1,11 +1,13 @@
-# Tier 3 · Infrastructure Escalation Engineering
+# Infrastructure Recovery Lab
 
-**Infrastructure Recovery Lab** breaks a disposable service in two different ways, then runs the rollback or failover and verifies recovery from a client’s point of view.
-The gateway remains live during both incidents. The drill identifies the failing layer, then requires readiness and all six seeded records to match before reporting recovery.
+The lab runs three incidents against a disposable service, chooses rollback or failover, and verifies recovery from a client’s point of view.
+The gateway stays live while an upstream has an incompatible schema, refuses a connection, or accepts a request and hangs. Recovery requires a healthy route and all six seeded records.
 
 [![Infrastructure recovery checks](https://github.com/steve8659/infrastructure-recovery-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/steve8659/infrastructure-recovery-lab/actions/workflows/ci.yml)
 
 **Target roles** · Infrastructure Escalation Engineer · Cloud Support Engineer · Kubernetes Support Engineer
+
+**Development credit.** Codex built the lab and implemented these improvements at Steve’s request. Reviewer feedback identified the timeout and availability evidence gaps.
 
 ## Quickstart
 
@@ -23,12 +25,13 @@ Save machine-readable evidence with `python3 -m recovery_lab --json > recovery-e
 | --- | --- | --- |
 | Configuration drift after rollout | Gateway liveness remained 200. Readiness and all four client reads returned 503. The new route expected schema version 2 while SQLite reported version 1. | Verify the previous release, roll back traffic, and check four independent reads against all six expected records. |
 | Primary replica listener stopped | Gateway liveness remained 200. Readiness and all four client reads returned 502 due to an unreachable upstream. | Verify the standby before switching traffic, then confirm readiness and exact data through the gateway. |
+| Primary replica accepts requests and hangs | Gateway liveness remains 200. Readiness and all four client reads return 504 after the upstream timeout. | Verify and promote the standby, then match all six records through the gateway for each client. |
 
-The report includes before, incident, and after probes, client failure counts, and measured timing. See the [sample probe evidence](sample-recovery.json) and [configuration drift postmortem](POSTMORTEM.md).
+The report includes before, incident, and after probes, client failure counts, and measured timing. Run `python3 -m recovery_lab --scenario hung-upstream` to isolate the timeout case. [Sample probe evidence](sample-recovery.json) · [Incident postmortems](POSTMORTEM.md)
 
 ## Kubernetes rollout drill
 
-Run `python3 k8s/rollout_drill.py` with Docker, kind v0.30.0, and kubectl v1.34.x. The drill creates an isolated, temporary cluster with a pinned workload image. It checks that an invalid readiness configuration blocks a rollout while the existing Service still answers. It rolls back, checks the replicas and Service, and removes the cluster. [Kubernetes drill and prerequisites](k8s/README.md).
+Run `python3 k8s/rollout_drill.py` with Docker, kind v0.30.0, and kubectl v1.34.x. The drill rolls back a broken readiness path and a startup crash in an isolated cluster. The crash evidence includes Pod status, `kubectl describe`, previous logs, and events. The observer samples the Service through both failures and recoveries, recording failures, latency, and its longest sampling gap. [Kubernetes drill and prerequisites](k8s/README.md)
 
 ## Design decisions
 
@@ -42,11 +45,12 @@ flowchart LR
 
 - Liveness says the process is reachable. Readiness checks whether the application can serve its data with the current configuration.
 - The runbook validates the recovery target before moving traffic. The post-recovery invariant compares values and revisions across all seeded records.
+- The upstream socket timeout is 0.5 seconds. The client has 2.0 seconds, which gives the gateway time to turn an upstream stall into a 504 the runbook can interpret.
 - The local drill uses owned loopback listeners and temporary state. The Kubernetes drill scopes its operations to a new cluster and an isolated kubeconfig.
 
 ## Limitations
 
-The local replicas share a read-only fixture database. This exercises routing, data validation, and remediation. It leaves replication lag, network partitions, and write recovery for a multi-node environment. Measured intervals describe a small local lab. Production recovery targets need separate measurement.
+The local replicas share a read-only fixture database. This exercises routing, data validation, and remediation. It leaves replication lag, network partitions, and write recovery for a multi-node environment. The timeout is a socket-operation budget in the lab. A production gateway would also need an end-to-end deadline and cancellation policy.
 
 ## What I’d do next
 
@@ -54,4 +58,4 @@ Run the same checks against independently seeded replicas and add a stale-standb
 
 ## Interview walkthrough
 
-“I would show a gateway that says it’s alive while every client read is failing. A 503 with the wrong schema version leads me to roll back the release. A 502 from a stopped upstream leads me to the standby. In both cases, I check the target before rerouting traffic and verify the customer’s data before calling the incident resolved.”
+Show that a healthy gateway can still return 503 for a bad release, 502 for an unreachable replica, or 504 for a stalled one. Explain why the shorter upstream timeout lets the runbook receive evidence and check the standby. Then show what each client read after traffic moved.

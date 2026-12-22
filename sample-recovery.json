@@ -12,7 +12,7 @@
         "after": {
           "failed_client_probes": 0,
           "gateway_liveness": {
-            "latency_ms": 0.671,
+            "latency_ms": 3.34,
             "payload": {
               "service": "gateway",
               "status": "alive"
@@ -22,7 +22,7 @@
           "read_probes": [
             {
               "client": "dispatch",
-              "latency_ms": 8.606,
+              "latency_ms": 8.974,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -62,7 +62,7 @@
             },
             {
               "client": "support",
-              "latency_ms": 5.248,
+              "latency_ms": 4.068,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -102,7 +102,7 @@
             },
             {
               "client": "field",
-              "latency_ms": 4.234,
+              "latency_ms": 8.788,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -142,7 +142,7 @@
             },
             {
               "client": "reporting",
-              "latency_ms": 6.387,
+              "latency_ms": 9.228,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -182,7 +182,7 @@
             }
           ],
           "readiness": {
-            "latency_ms": 1.924,
+            "latency_ms": 5.27,
             "payload": {
               "backend": "primary",
               "status": "ready"
@@ -193,7 +193,7 @@
         "before": {
           "failed_client_probes": 0,
           "gateway_liveness": {
-            "latency_ms": 1.301,
+            "latency_ms": 3.368,
             "payload": {
               "service": "gateway",
               "status": "alive"
@@ -203,7 +203,7 @@
           "read_probes": [
             {
               "client": "dispatch",
-              "latency_ms": 14.604,
+              "latency_ms": 7.559,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -243,7 +243,7 @@
             },
             {
               "client": "support",
-              "latency_ms": 7.368,
+              "latency_ms": 12.582,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -283,7 +283,7 @@
             },
             {
               "client": "field",
-              "latency_ms": 8.649,
+              "latency_ms": 10.274,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -323,7 +323,7 @@
             },
             {
               "client": "reporting",
-              "latency_ms": 12.762,
+              "latency_ms": 11.012,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -363,7 +363,7 @@
             }
           ],
           "readiness": {
-            "latency_ms": 3.29,
+            "latency_ms": 17.592,
             "payload": {
               "backend": "primary",
               "status": "ready"
@@ -374,7 +374,7 @@
         "during": {
           "failed_client_probes": 4,
           "gateway_liveness": {
-            "latency_ms": 1.935,
+            "latency_ms": 2.523,
             "payload": {
               "service": "gateway",
               "status": "alive"
@@ -384,7 +384,7 @@
           "read_probes": [
             {
               "client": "dispatch",
-              "latency_ms": 7.276,
+              "latency_ms": 16.535,
               "payload": {
                 "backend": "canary",
                 "error": "schema_mismatch",
@@ -395,7 +395,7 @@
             },
             {
               "client": "support",
-              "latency_ms": 7.991,
+              "latency_ms": 10.239,
               "payload": {
                 "backend": "canary",
                 "error": "schema_mismatch",
@@ -406,7 +406,7 @@
             },
             {
               "client": "field",
-              "latency_ms": 5.893,
+              "latency_ms": 5.543,
               "payload": {
                 "backend": "canary",
                 "error": "schema_mismatch",
@@ -417,7 +417,7 @@
             },
             {
               "client": "reporting",
-              "latency_ms": 6.186,
+              "latency_ms": 8.745,
               "payload": {
                 "backend": "canary",
                 "error": "schema_mismatch",
@@ -428,7 +428,7 @@
             }
           ],
           "readiness": {
-            "latency_ms": 1.621,
+            "latency_ms": 3.898,
             "payload": {
               "backend": "canary",
               "error": "schema_mismatch",
@@ -442,28 +442,28 @@
       "scenario": "rollout-drift",
       "timeline": [
         {
-          "elapsed_ms": 23.694,
+          "elapsed_ms": 61.013,
           "event": "healthy_baseline_verified"
         },
         {
-          "elapsed_ms": 23.707,
+          "elapsed_ms": 61.025,
           "event": "local_fault_applied"
         },
         {
-          "elapsed_ms": 39.464,
+          "elapsed_ms": 93.876,
           "event": "customer_path_failure_confirmed"
         },
         {
-          "elapsed_ms": 41.994,
+          "elapsed_ms": 107.338,
           "event": "healthy_target_verified_and_route_switched"
         },
         {
-          "elapsed_ms": 55.965,
+          "elapsed_ms": 143.965,
           "event": "customer_path_and_all_records_verified"
         }
       ],
       "verification": {
-        "detection_to_verified_recovery_ms": 16.494,
+        "detection_to_verified_recovery_ms": 50.079,
         "exact_record_match": true,
         "expected_records": 6,
         "failed_client_probes_during": 4,
@@ -481,7 +481,7 @@
         "after": {
           "failed_client_probes": 0,
           "gateway_liveness": {
-            "latency_ms": 0.889,
+            "latency_ms": 3.0,
             "payload": {
               "service": "gateway",
               "status": "alive"
@@ -491,7 +491,7 @@
           "read_probes": [
             {
               "client": "dispatch",
-              "latency_ms": 8.038,
+              "latency_ms": 9.853,
               "payload": {
                 "backend": "standby",
                 "records": [
@@ -531,7 +531,7 @@
             },
             {
               "client": "support",
-              "latency_ms": 13.145,
+              "latency_ms": 25.87,
               "payload": {
                 "backend": "standby",
                 "records": [
@@ -571,7 +571,7 @@
             },
             {
               "client": "field",
-              "latency_ms": 11.864,
+              "latency_ms": 30.52,
               "payload": {
                 "backend": "standby",
                 "records": [
@@ -611,7 +611,7 @@
             },
             {
               "client": "reporting",
-              "latency_ms": 8.747,
+              "latency_ms": 26.415,
               "payload": {
                 "backend": "standby",
                 "records": [
@@ -651,7 +651,7 @@
             }
           ],
           "readiness": {
-            "latency_ms": 2.436,
+            "latency_ms": 2.866,
             "payload": {
               "backend": "standby",
               "status": "ready"
@@ -662,7 +662,7 @@
         "before": {
           "failed_client_probes": 0,
           "gateway_liveness": {
-            "latency_ms": 1.505,
+            "latency_ms": 2.094,
             "payload": {
               "service": "gateway",
               "status": "alive"
@@ -672,7 +672,7 @@
           "read_probes": [
             {
               "client": "dispatch",
-              "latency_ms": 8.357,
+              "latency_ms": 16.612,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -712,7 +712,7 @@
             },
             {
               "client": "support",
-              "latency_ms": 11.612,
+              "latency_ms": 24.447,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -752,7 +752,7 @@
             },
             {
               "client": "field",
-              "latency_ms": 7.05,
+              "latency_ms": 16.432,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -792,7 +792,7 @@
             },
             {
               "client": "reporting",
-              "latency_ms": 4.535,
+              "latency_ms": 22.084,
               "payload": {
                 "backend": "primary",
                 "records": [
@@ -832,7 +832,7 @@
             }
           ],
           "readiness": {
-            "latency_ms": 2.214,
+            "latency_ms": 12.936,
             "payload": {
               "backend": "primary",
               "status": "ready"
@@ -843,7 +843,7 @@
         "during": {
           "failed_client_probes": 4,
           "gateway_liveness": {
-            "latency_ms": 1.243,
+            "latency_ms": 11.003,
             "payload": {
               "service": "gateway",
               "status": "alive"
@@ -853,7 +853,7 @@
           "read_probes": [
             {
               "client": "dispatch",
-              "latency_ms": 2.868,
+              "latency_ms": 4.344,
               "payload": {
                 "backend": "primary",
                 "error": "upstream_unreachable"
@@ -862,7 +862,7 @@
             },
             {
               "client": "support",
-              "latency_ms": 5.515,
+              "latency_ms": 5.797,
               "payload": {
                 "backend": "primary",
                 "error": "upstream_unreachable"
@@ -871,7 +871,7 @@
             },
             {
               "client": "field",
-              "latency_ms": 4.637,
+              "latency_ms": 5.305,
               "payload": {
                 "backend": "primary",
                 "error": "upstream_unreachable"
@@ -880,7 +880,7 @@
             },
             {
               "client": "reporting",
-              "latency_ms": 3.507,
+              "latency_ms": 5.681,
               "payload": {
                 "backend": "primary",
                 "error": "upstream_unreachable"
@@ -889,7 +889,7 @@
             }
           ],
           "readiness": {
-            "latency_ms": 0.832,
+            "latency_ms": 1.057,
             "payload": {
               "backend": "primary",
               "error": "upstream_unreachable"
@@ -901,28 +901,487 @@
       "scenario": "replica-loss",
       "timeline": [
         {
-          "elapsed_ms": 17.829,
+          "elapsed_ms": 43.426,
           "event": "healthy_baseline_verified"
         },
         {
-          "elapsed_ms": 26.704,
+          "elapsed_ms": 52.65,
           "event": "local_fault_applied"
         },
         {
-          "elapsed_ms": 35.111,
+          "elapsed_ms": 73.697,
           "event": "customer_path_failure_confirmed"
         },
         {
-          "elapsed_ms": 42.318,
+          "elapsed_ms": 77.822,
           "event": "healthy_target_verified_and_route_switched"
         },
         {
-          "elapsed_ms": 61.263,
+          "elapsed_ms": 117.268,
           "event": "customer_path_and_all_records_verified"
         }
       ],
       "verification": {
-        "detection_to_verified_recovery_ms": 26.149,
+        "detection_to_verified_recovery_ms": 43.566,
+        "exact_record_match": true,
+        "expected_records": 6,
+        "failed_client_probes_during": 4,
+        "verified_records_per_client": 6
+      }
+    },
+    {
+      "detected_cause": "upstream_timeout",
+      "mitigation": {
+        "action": "promote_ready_standby",
+        "from": "primary",
+        "to": "standby"
+      },
+      "phases": {
+        "after": {
+          "failed_client_probes": 0,
+          "gateway_liveness": {
+            "latency_ms": 10.695,
+            "payload": {
+              "service": "gateway",
+              "status": "alive"
+            },
+            "status": 200
+          },
+          "read_probes": [
+            {
+              "client": "dispatch",
+              "latency_ms": 13.624,
+              "payload": {
+                "backend": "standby",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "support",
+              "latency_ms": 10.54,
+              "payload": {
+                "backend": "standby",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "field",
+              "latency_ms": 11.198,
+              "payload": {
+                "backend": "standby",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "reporting",
+              "latency_ms": 27.864,
+              "payload": {
+                "backend": "standby",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            }
+          ],
+          "readiness": {
+            "latency_ms": 7.889,
+            "payload": {
+              "backend": "standby",
+              "status": "ready"
+            },
+            "status": 200
+          }
+        },
+        "before": {
+          "failed_client_probes": 0,
+          "gateway_liveness": {
+            "latency_ms": 1.17,
+            "payload": {
+              "service": "gateway",
+              "status": "alive"
+            },
+            "status": 200
+          },
+          "read_probes": [
+            {
+              "client": "dispatch",
+              "latency_ms": 2.259,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "support",
+              "latency_ms": 2.638,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "field",
+              "latency_ms": 3.596,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            },
+            {
+              "client": "reporting",
+              "latency_ms": 2.809,
+              "payload": {
+                "backend": "primary",
+                "records": [
+                  {
+                    "event": "queue-resumed",
+                    "id": 1,
+                    "revision": 2
+                  },
+                  {
+                    "event": "report-delivered",
+                    "id": 2,
+                    "revision": 7
+                  },
+                  {
+                    "event": "input-validated",
+                    "id": 3,
+                    "revision": 10
+                  },
+                  {
+                    "event": "artifact-stored",
+                    "id": 4,
+                    "revision": 12
+                  },
+                  {
+                    "event": "callback-retried",
+                    "id": 5,
+                    "revision": 18
+                  },
+                  {
+                    "event": "job-completed",
+                    "id": 6,
+                    "revision": 23
+                  }
+                ]
+              },
+              "status": 200
+            }
+          ],
+          "readiness": {
+            "latency_ms": 2.009,
+            "payload": {
+              "backend": "primary",
+              "status": "ready"
+            },
+            "status": 200
+          }
+        },
+        "during": {
+          "failed_client_probes": 4,
+          "gateway_liveness": {
+            "latency_ms": 9.961,
+            "payload": {
+              "service": "gateway",
+              "status": "alive"
+            },
+            "status": 200
+          },
+          "read_probes": [
+            {
+              "client": "dispatch",
+              "latency_ms": 503.877,
+              "payload": {
+                "backend": "primary",
+                "error": "upstream_timeout"
+              },
+              "status": 504
+            },
+            {
+              "client": "support",
+              "latency_ms": 515.825,
+              "payload": {
+                "backend": "primary",
+                "error": "upstream_timeout"
+              },
+              "status": 504
+            },
+            {
+              "client": "field",
+              "latency_ms": 502.289,
+              "payload": {
+                "backend": "primary",
+                "error": "upstream_timeout"
+              },
+              "status": 504
+            },
+            {
+              "client": "reporting",
+              "latency_ms": 507.807,
+              "payload": {
+                "backend": "primary",
+                "error": "upstream_timeout"
+              },
+              "status": 504
+            }
+          ],
+          "readiness": {
+            "latency_ms": 509.222,
+            "payload": {
+              "backend": "primary",
+              "error": "upstream_timeout"
+            },
+            "status": 504
+          }
+        }
+      },
+      "scenario": "hung-upstream",
+      "timeline": [
+        {
+          "elapsed_ms": 15.318,
+          "event": "healthy_baseline_verified"
+        },
+        {
+          "elapsed_ms": 15.329,
+          "event": "local_fault_applied"
+        },
+        {
+          "elapsed_ms": 1088.562,
+          "event": "customer_path_failure_confirmed"
+        },
+        {
+          "elapsed_ms": 1120.624,
+          "event": "healthy_target_verified_and_route_switched"
+        },
+        {
+          "elapsed_ms": 1179.829,
+          "event": "customer_path_and_all_records_verified"
+        }
+      ],
+      "verification": {
+        "detection_to_verified_recovery_ms": 91.27,
         "exact_record_match": true,
         "expected_records": 6,
         "failed_client_probes_during": 4,
