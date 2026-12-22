@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from http.client import HTTPConnection
+import sqlite3
 import unittest
 
 from .lab import LocalEndpoint, disposable_stack, expected_records, fetch, observe_phase, run_scenario, select_runbook
@@ -64,6 +65,24 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(response["backend"], "canary")
             with self.assertRaisesRegex(RuntimeError, "failed readiness or exact"):
                 stack.gateway.mitigate("primary", "canary")
+            self.assertEqual(stack.gateway.active, "primary")
+
+    def test_valid_append_is_healthy_and_blocks_failover_to_stale_snapshot(self):
+        with disposable_stack() as stack:
+            with closing(sqlite3.connect(stack.primary_database)) as primary, primary:
+                primary.execute("INSERT INTO events VALUES (7, 'new-order-completed', 24)")
+            before = observe_phase(stack.address)
+            self.assertEqual(before["failed_client_probes"], 0)
+            for probe in before["read_probes"]:
+                self.assertEqual(probe["payload"]["records"][-1]["id"], 7)
+            with self.assertRaisesRegex(RuntimeError, "No automatic runbook"):
+                select_runbook(before)
+
+            stack.gateway.backends["primary"].close()
+            fault = observe_phase(stack.address)
+            plan = select_runbook(fault)
+            with self.assertRaisesRegex(RuntimeError, "data verification of observed records"):
+                stack.gateway.mitigate(plan.current, plan.target)
             self.assertEqual(stack.gateway.active, "primary")
 
     def test_same_record_count_with_changed_values_cannot_be_promoted(self):
