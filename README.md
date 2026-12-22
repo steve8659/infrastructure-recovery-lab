@@ -7,7 +7,7 @@ Recovery checks cover schema mismatch, an unreachable or stalled upstream, and i
 
 **Target roles** · Infrastructure Escalation Engineer · Cloud Support Engineer · Kubernetes Support Engineer
 
-**Development credit.** Codex built the lab and implemented these improvements at Steve’s request. Reviewer feedback identified the timeout and availability evidence gaps.
+Reviewer feedback identified the timeout and availability evidence gaps.
 
 ## Quickstart
 
