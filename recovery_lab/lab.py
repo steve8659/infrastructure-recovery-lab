@@ -1,0 +1,340 @@
+"""Run and measure two controlled failures in a local HTTP and SQLite stack."""
+
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing, contextmanager
+from dataclasses import dataclass
+from http.client import HTTPConnection, HTTPException
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+from threading import Lock, Thread
+from time import perf_counter
+from typing import Literal, TypedDict
+
+Address = tuple[str, int]
+Payload = dict[str, object]
+Handler = Callable[[str], tuple[int, Payload]]
+Scenario = Literal["rollout-drift", "replica-loss"]
+
+SCENARIOS: tuple[Scenario, ...] = ("rollout-drift", "replica-loss")
+CLIENTS = ("dispatch", "support", "field", "reporting")
+RECORDS = (
+    (1, "queue-resumed", 2),
+    (2, "report-delivered", 7),
+    (3, "input-validated", 10),
+    (4, "artifact-stored", 12),
+    (5, "callback-retried", 18),
+    (6, "job-completed", 23),
+)
+
+
+class Probe(TypedDict):
+    status: int
+    latency_ms: float
+    payload: Payload
+
+
+class ClientProbe(Probe):
+    client: str
+
+
+class Phase(TypedDict):
+    gateway_liveness: Probe
+    readiness: Probe
+    read_probes: list[ClientProbe]
+    failed_client_probes: int
+
+
+class Verification(TypedDict):
+    expected_records: int
+    verified_records_per_client: int
+    exact_record_match: bool
+    failed_client_probes_during: int
+    detection_to_verified_recovery_ms: float
+
+
+class RunReport(TypedDict):
+    scenario: Scenario
+    detected_cause: str
+    phases: dict[str, Phase]
+    mitigation: dict[str, str]
+    timeline: list[Payload]
+    verification: Verification
+
+
+@dataclass(frozen=True)
+class Mitigation:
+    action: str
+    current: str
+    target: str
+    cause: str
+
+
+def expected_records() -> list[Payload]:
+    return [
+        {"id": identifier, "event": event, "revision": revision}
+        for identifier, event, revision in RECORDS
+    ]
+
+
+def seed_database(path: Path) -> None:
+    with closing(sqlite3.connect(path)) as database, database:
+        database.execute(
+            "CREATE TABLE events (id INTEGER PRIMARY KEY, event TEXT NOT NULL, "
+            "revision INTEGER NOT NULL)"
+        )
+        database.executemany("INSERT INTO events VALUES (?, ?, ?)", RECORDS)
+        database.execute("PRAGMA user_version = 1")
+
+
+class LocalEndpoint:
+    """A private HTTP listener whose port and lifetime are owned by one run."""
+
+    def __init__(self, handler: Handler) -> None:
+        class EndpointHandler(BaseHTTPRequestHandler):
+            def log_message(self, *_args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                status, payload = handler(self.path)
+                data = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), EndpointHandler)
+        port = self._server.server_address[1]
+        self.address: Address = ("127.0.0.1", port)
+        self._thread = Thread(target=self._server.serve_forever, args=(0.01,))
+        self._thread.start()
+        self._closed = False
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join()
+        self._closed = True
+
+
+def fetch(address: Address, path: str) -> tuple[int, Payload]:
+    with closing(HTTPConnection(*address, timeout=2)) as connection:
+        connection.request("GET", path)
+        response = connection.getresponse()
+        payload = json.loads(response.read())
+        if not isinstance(payload, dict):
+            raise ValueError("Expected an object from the local endpoint")
+        return response.status, payload
+
+
+def backend_handler(path: Path, label: str, expected_schema: int) -> Handler:
+    def handle(route: str) -> tuple[int, Payload]:
+        if route == "/live":
+            return 200, {"status": "alive", "backend": label}
+        if route not in ("/ready", "/records"):
+            return 404, {"error": "unknown_route"}
+        try:
+            with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as database:
+                version = database.execute("PRAGMA user_version").fetchone()[0]
+                if version != expected_schema:
+                    return 503, {
+                        "error": "schema_mismatch",
+                        "backend": label,
+                        "expected_schema": expected_schema,
+                        "observed_schema": version,
+                    }
+                rows = database.execute("SELECT id, event, revision FROM events ORDER BY id")
+                records = [
+                    {"id": identifier, "event": event, "revision": revision}
+                    for identifier, event, revision in rows
+                ]
+        except sqlite3.Error:
+            return 503, {"error": "database_read_failed", "backend": label}
+        if route == "/ready":
+            return 200, {"status": "ready", "backend": label}
+        return 200, {"records": records, "backend": label}
+
+    return handle
+
+
+class Gateway:
+    def __init__(self, backends: dict[str, LocalEndpoint]) -> None:
+        self.backends = backends
+        self._active = "primary"
+        self._lock = Lock()
+
+    @property
+    def active(self) -> str:
+        with self._lock:
+            return self._active
+
+    def switch(self, expected_current: str, target: str) -> None:
+        if target not in self.backends:
+            raise ValueError("Unknown controlled backend")
+        with self._lock:
+            if self._active != expected_current:
+                raise RuntimeError("Recorded active route changed before mitigation")
+            self._active = target
+
+    def handle(self, route: str) -> tuple[int, Payload]:
+        if route == "/live":
+            return 200, {"status": "alive", "service": "gateway"}
+        if route not in ("/ready", "/records"):
+            return 404, {"error": "unknown_route"}
+        active = self.active
+        try:
+            return fetch(self.backends[active].address, route)
+        except (OSError, HTTPException, ValueError):
+            return 502, {"error": "upstream_unreachable", "backend": active}
+
+    def mitigate(self, expected_current: str, target: str) -> None:
+        address = self.backends[target].address
+        try:
+            ready_status, _ = fetch(address, "/ready")
+            data_status, data = fetch(address, "/records")
+        except (OSError, HTTPException, ValueError) as error:
+            raise RuntimeError("Mitigation target could not be probed") from error
+        if (ready_status, data_status) != (200, 200) or data.get("records") != expected_records():
+            raise RuntimeError("Mitigation target failed readiness or exact data verification")
+        self.switch(expected_current, target)
+
+
+@dataclass(frozen=True)
+class Stack:
+    gateway: Gateway
+    address: Address
+
+
+@contextmanager
+def disposable_stack() -> Iterator[Stack]:
+    with TemporaryDirectory(prefix="tier3-recovery-") as directory, ExitStack() as cleanup:
+        database = Path(directory, "events.sqlite3")
+        seed_database(database)
+
+        def run_endpoint(handler: Handler) -> LocalEndpoint:
+            endpoint = LocalEndpoint(handler)
+            cleanup.callback(endpoint.close)
+            return endpoint
+
+        backends = {
+            label: run_endpoint(backend_handler(database, label, version))
+            for label, version in (("primary", 1), ("standby", 1), ("canary", 2))
+        }
+        gateway = Gateway(backends)
+        yield Stack(gateway, run_endpoint(gateway.handle).address)
+
+
+def elapsed_ms(start: float) -> float:
+    return round((perf_counter() - start) * 1000, 3)
+
+
+def observe(address: Address, path: str) -> Probe:
+    started = perf_counter()
+    status, payload = fetch(address, path)
+    return {"status": status, "latency_ms": elapsed_ms(started), "payload": payload}
+
+
+def observe_phase(address: Address) -> Phase:
+    live = observe(address, "/live")
+    ready = observe(address, "/ready")
+
+    def probe_as(client: str) -> ClientProbe:
+        probe = observe(address, "/records")
+        return {"client": client, **probe}
+
+    with ThreadPoolExecutor(max_workers=len(CLIENTS)) as pool:
+        reads = list(pool.map(probe_as, CLIENTS))
+    failed_reads = sum(not probe_matches(probe) for probe in reads)
+    return {
+        "gateway_liveness": live,
+        "readiness": ready,
+        "read_probes": reads,
+        "failed_client_probes": failed_reads,
+    }
+
+
+def probe_matches(probe: Probe) -> bool:
+    return probe["status"] == 200 and probe["payload"].get("records") == expected_records()
+
+
+def healthy(phase: Phase) -> bool:
+    return (
+        phase["gateway_liveness"]["status"] == 200
+        and phase["readiness"]["status"] == 200
+        and phase["failed_client_probes"] == 0
+    )
+
+
+def select_runbook(phase: Phase) -> Mitigation:
+    """Choose a mitigation only when readiness and customer probes agree."""
+    readiness = phase["readiness"]
+    payload = readiness["payload"]
+    observed = (readiness["status"], payload.get("error"), payload.get("backend"))
+    if phase["gateway_liveness"]["status"] != 200 or not all(
+        (probe["status"], probe["payload"].get("error"), probe["payload"].get("backend")) == observed
+        for probe in phase["read_probes"]
+    ):
+        raise RuntimeError("Insufficient or mixed evidence for automatic mitigation")
+
+    match observed:
+        case (503, "schema_mismatch", "canary"):
+            return Mitigation("rollback_config_to_schema_compatible_replica", "canary", "primary", "schema_mismatch")
+        case (502, "upstream_unreachable", "primary"):
+            return Mitigation("promote_ready_standby", "primary", "standby", "upstream_unreachable")
+        case _:
+            raise RuntimeError("No automatic runbook for the observed symptoms")
+
+
+def run_scenario(scenario: Scenario) -> RunReport:
+    with disposable_stack() as stack:
+        started = perf_counter()
+        timeline: list[Payload] = []
+
+        def event(label: str) -> None:
+            timeline.append({"event": label, "elapsed_ms": elapsed_ms(started)})
+
+        before = observe_phase(stack.address)
+        if not healthy(before):
+            raise RuntimeError("Initial path failed readiness or exact data verification")
+        event("healthy_baseline_verified")
+
+        if scenario == "rollout-drift":
+            stack.gateway.switch("primary", "canary")
+        elif scenario == "replica-loss":
+            stack.gateway.backends["primary"].close()
+        else:
+            raise ValueError("Unknown recovery scenario")
+
+        event("local_fault_applied")
+        during = observe_phase(stack.address)
+        plan = select_runbook(during)
+        detected = perf_counter()
+        event("customer_path_failure_confirmed")
+
+        stack.gateway.mitigate(plan.current, plan.target)
+        event("healthy_target_verified_and_route_switched")
+        after = observe_phase(stack.address)
+        if not healthy(after):
+            raise RuntimeError("Mitigation failed end-to-end readiness or exact data verification")
+        recovery_ms = elapsed_ms(detected)
+        event("customer_path_and_all_records_verified")
+        return {
+            "scenario": scenario,
+            "detected_cause": plan.cause,
+            "phases": {"before": before, "during": during, "after": after},
+            "mitigation": {"action": plan.action, "from": plan.current, "to": plan.target},
+            "timeline": timeline,
+            "verification": {
+                "expected_records": len(RECORDS),
+                "verified_records_per_client": len(RECORDS),
+                "exact_record_match": True,
+                "failed_client_probes_during": during["failed_client_probes"],
+                "detection_to_verified_recovery_ms": recovery_ms,
+            },
+        }
