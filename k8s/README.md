@@ -26,4 +26,6 @@ The script gives each run a unique cluster name and disposable kubeconfig. It se
 
 `service_probes` records periodic inventory requests from the same observer Pod, starting before the first patch and ending after the second recovery. The worker targets one request per second. The report includes HTTP 404s, failures, payload checks, probe latency including `kubectl exec`, and the maximum gap between sample starts. `rollout_markers_seconds` locates each patch, diagnosis and recovery relative to those samples. A completed drill with a failed sample still writes the evidence JSON, sets `checks_passed` to `false`, and exits with an error. Successful samples show the Service delivered the expected inventory at the recorded times. An outage shorter than the sample gap can go unobserved. The drill uses synthetic inventory and one local kind node.
 
+[Observed CI results](EVIDENCE.md).
+
 [Kubernetes deployment documentation](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) · [Kubernetes Pod debugging](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/) · [kind setup](https://kind.sigs.k8s.io/docs/user/quick-start/)
