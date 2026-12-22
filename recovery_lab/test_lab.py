@@ -40,6 +40,9 @@ class RecoveryTests(unittest.TestCase):
     def test_stopped_upstream_returns_502_then_fails_over_with_exact_data(self):
         self.assert_recovery(run_scenario("replica-loss"), 502, "upstream_unreachable", "standby")
 
+    def test_hung_upstream_returns_504_then_fails_over_with_exact_data(self):
+        self.assert_recovery(run_scenario("hung-upstream"), 504, "upstream_timeout", "standby")
+
     def test_running_canary_is_not_ready_and_cannot_be_promoted(self):
         with disposable_stack() as stack:
             status, response = fetch(stack.gateway.backends["canary"].address, "/live")

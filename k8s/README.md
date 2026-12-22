@@ -1,6 +1,6 @@
 # Kubernetes rollout recovery drill
 
-This companion exercise demonstrates how a Kubernetes rollout can stall while earlier replicas continue serving customer requests. The isolated drill creates a two-replica catalog, installs a readiness path the app does not serve, waits for the deployment controller to report failed progress, rolls back, and verifies the original response through the Service from a separate observer Pod.
+This companion exercise runs two failed deployments against a two-replica catalog. One revision uses a readiness path the app cannot serve. The other exits at startup. The drill diagnoses each revision, rolls back to the known-good revision, and verifies the catalog through its Service.
 
 ## Run it
 
@@ -17,11 +17,15 @@ The script gives each run a unique cluster name and disposable kubeconfig. It se
 | Checkpoint | Controller observation | Customer-facing check |
 |---|---|---|
 | Baseline | Rollout complete on `/ready` | Two ready Service endpoints and the expected inventory payload |
-| Broken probe | `ProgressDeadlineExceeded` for the revision using `/readiness-v2` | Two previous endpoints remain ready and inventory reads succeed |
-| Rollback | `rollout undo` restores `/ready` and rollout status passes | Two ready endpoints and identical inventory response |
+| Broken probe | `ProgressDeadlineExceeded` for the revision using `/readiness-v2` | Two previous endpoints remain ready and the observer reads the expected inventory |
+| Readiness rollback | Deployment returns to `/ready` | Two ready endpoints and identical inventory response |
+| Startup crash | The unready revision reports `CrashLoopBackOff`, exit code 42, a previous startup error, and a Pod `BackOff` event | Two previous endpoints remain ready and the observer reads the expected inventory |
+| Startup rollback | Deployment restores its previous startup command | Two ready endpoints and identical inventory response |
 
-`maxUnavailable: 0` preserves the healthy revision while the replacement pod is unready. Polling requires the controller to observe the new generation before accepting a condition. The runbook requires both rollout recovery and a successful data read before marking the incident resolved.
+`maxUnavailable: 0` allows the healthy revision to remain available while the replacement Pod is unready. The drill waits for the controller to observe the failed readiness generation before accepting its condition. The crash diagnosis records Pod status, a `kubectl describe` excerpt, `kubectl logs --previous`, and events filtered to the crashed Pod's UID. Each rollback checks the diagnosed generation and specifies the last verified revision.
 
-The three HTTP probes are bounded observations. This exercise uses a fixed inventory fixture and a single local node. For a production release, require an application contract probe in staging and continuously sample user-facing success metrics while the new revision comes up.
+`service_probes` records periodic inventory requests from the same observer Pod, starting before the first patch and ending after the second recovery. The worker targets one request per second. The report includes HTTP 404s, failures, payload checks, probe latency including `kubectl exec`, and the maximum gap between sample starts. `rollout_markers_seconds` locates each patch, diagnosis and recovery relative to those samples. A completed drill with a failed sample still writes the evidence JSON, sets `checks_passed` to `false`, and exits with an error. Successful samples show the Service delivered the expected inventory at the recorded times. An outage shorter than the sample gap can go unobserved. The drill uses synthetic inventory and one local kind node.
 
-[Kubernetes rolling deployment documentation](https://kubernetes.io/docs/tasks/run-application/update-deployment-rolling/) · [kind image and cluster setup](https://kind.sigs.k8s.io/docs/user/quick-start/)
+[Observed CI results](EVIDENCE.md).
+
+[Kubernetes deployment documentation](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) · [Kubernetes Pod debugging](https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/) · [kind setup](https://kind.sigs.k8s.io/docs/user/quick-start/)
