@@ -15,7 +15,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check local outage detection and recovery
-        run: python -m unittest discover -s recovery_lab -t . -v
+        run: |
+          python -m unittest discover -s recovery_lab -t . -v
+          python -m unittest -v k8s.test_rollout_drill
       - name: Capture the actual probe sequence
         run: python -m recovery_lab --json > recovery-evidence.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -41,7 +43,13 @@ jobs:
           chmod +x kubectl
           printf '%s\n' "$PWD" >> "$GITHUB_PATH"
       - name: Diagnose and roll back two failed revisions
-        run: python3 k8s/rollout_drill.py > kubernetes-evidence.json
+        run: |
+          status=0
+          python3 k8s/rollout_drill.py > kubernetes-evidence.json || status=$?
+          if [ ! -s kubernetes-evidence.json ]; then
+            rm -f kubernetes-evidence.json
+          fi
+          exit "$status"
       - name: Summarize the observed Service probes
         if: always()
         run: |
@@ -52,7 +60,8 @@ jobs:
           import json
           from pathlib import Path
 
-          report = json.loads(Path("kubernetes-evidence.json").read_text())
+          report_text = Path("kubernetes-evidence.json").read_text(encoding="utf-8")
+          report = json.loads(report_text)
           probes = report["service_probes"]
           print("## Kubernetes rollout evidence")
           print()
@@ -62,6 +71,10 @@ jobs:
           print(f"- Failed samples: {probes['failure_count']}")
           print(f"- Longest sample gap: {probes['maximum_gap_between_starts_seconds']} seconds")
           print(f"- Median and maximum probe time: {probes['median_probe_latency_ms']} and {probes['max_probe_latency_ms']} ms")
+          print("\n<details>\n<summary>Full Kubernetes evidence JSON</summary>\n")
+          print("```json")
+          print(report_text.rstrip())
+          print("```\n\n</details>")
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
