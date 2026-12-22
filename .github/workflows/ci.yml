@@ -1,0 +1,49 @@
+name: Infrastructure recovery checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check local outage detection and recovery
+        run: python -m unittest discover -s recovery_lab -t . -v
+      - name: Capture the actual probe sequence
+        run: python -m recovery_lab --json > recovery-evidence.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recovery-evidence
+          path: recovery-evidence.json
+          if-no-files-found: error
+
+  kubernetes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned kind and kubectl
+        run: |
+          go install sigs.k8s.io/kind@v0.30.0
+          go env GOPATH | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/kubernetes-bin"
+          cd "$RUNNER_TEMP/kubernetes-bin"
+          curl --fail --silent --show-error --location --output kubectl https://dl.k8s.io/release/v1.34.0/bin/linux/amd64/kubectl
+          curl --fail --silent --show-error --location --output kubectl.sha256 https://dl.k8s.io/release/v1.34.0/bin/linux/amd64/kubectl.sha256
+          printf '%s  kubectl\n' "$(cat kubectl.sha256)" | sha256sum --check
+          chmod +x kubectl
+          printf '%s\n' "$PWD" >> "$GITHUB_PATH"
+      - name: Roll back a failed rollout in a disposable cluster
+        run: python3 k8s/rollout_drill.py > kubernetes-evidence.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kubernetes-evidence
+          path: kubernetes-evidence.json
+          if-no-files-found: error
