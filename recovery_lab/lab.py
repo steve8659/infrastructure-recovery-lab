@@ -1,4 +1,4 @@
-"""Run and measure two controlled failures in a local HTTP and SQLite stack."""
+"""Run and measure controlled failures in a local HTTP and SQLite stack."""
 
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -10,16 +10,18 @@ import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from time import perf_counter
 from typing import Literal, TypedDict
 
 Address = tuple[str, int]
 Payload = dict[str, object]
-Handler = Callable[[str], tuple[int, Payload]]
-Scenario = Literal["rollout-drift", "replica-loss"]
+Handler = Callable[[str], tuple[int, Payload] | None]
+Scenario = Literal["rollout-drift", "replica-loss", "hung-upstream"]
 
-SCENARIOS: tuple[Scenario, ...] = ("rollout-drift", "replica-loss")
+SCENARIOS: tuple[Scenario, ...] = ("rollout-drift", "replica-loss", "hung-upstream")
+CLIENT_TIMEOUT_SECONDS = 2.0
+UPSTREAM_TIMEOUT_SECONDS = 0.5
 CLIENTS = ("dispatch", "support", "field", "reporting")
 RECORDS = (
     (1, "queue-resumed", 2),
@@ -99,7 +101,10 @@ class LocalEndpoint:
                 return
 
             def do_GET(self) -> None:
-                status, payload = handler(self.path)
+                reply = handler(self.path)
+                if reply is None:
+                    return
+                status, payload = reply
                 data = json.dumps(payload, separators=(",", ":")).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -123,8 +128,8 @@ class LocalEndpoint:
         self._closed = True
 
 
-def fetch(address: Address, path: str) -> tuple[int, Payload]:
-    with closing(HTTPConnection(*address, timeout=2)) as connection:
+def fetch(address: Address, path: str, *, timeout: float = CLIENT_TIMEOUT_SECONDS) -> tuple[int, Payload]:
+    with closing(HTTPConnection(*address, timeout=timeout)) as connection:
         connection.request("GET", path)
         response = connection.getresponse()
         payload = json.loads(response.read())
@@ -133,7 +138,7 @@ def fetch(address: Address, path: str) -> tuple[int, Payload]:
         return response.status, payload
 
 
-def backend_handler(path: Path, label: str, expected_schema: int) -> Handler:
+def backend_handler(path: Path, label: str, expected_schema: int) -> Callable[[str], tuple[int, Payload]]:
     def handle(route: str) -> tuple[int, Payload]:
         if route == "/live":
             return 200, {"status": "alive", "backend": label}
@@ -189,15 +194,17 @@ class Gateway:
             return 404, {"error": "unknown_route"}
         active = self.active
         try:
-            return fetch(self.backends[active].address, route)
+            return fetch(self.backends[active].address, route, timeout=UPSTREAM_TIMEOUT_SECONDS)
+        except TimeoutError:
+            return 504, {"error": "upstream_timeout", "backend": active}
         except (OSError, HTTPException, ValueError):
             return 502, {"error": "upstream_unreachable", "backend": active}
 
     def mitigate(self, expected_current: str, target: str) -> None:
         address = self.backends[target].address
         try:
-            ready_status, _ = fetch(address, "/ready")
-            data_status, data = fetch(address, "/records")
+            ready_status, _ = fetch(address, "/ready", timeout=UPSTREAM_TIMEOUT_SECONDS)
+            data_status, data = fetch(address, "/records", timeout=UPSTREAM_TIMEOUT_SECONDS)
         except (OSError, HTTPException, ValueError) as error:
             raise RuntimeError("Mitigation target could not be probed") from error
         if (ready_status, data_status) != (200, 200) or data.get("records") != expected_records():
@@ -209,6 +216,7 @@ class Gateway:
 class Stack:
     gateway: Gateway
     address: Address
+    stall_primary: Event
 
 
 @contextmanager
@@ -222,12 +230,26 @@ def disposable_stack() -> Iterator[Stack]:
             cleanup.callback(endpoint.close)
             return endpoint
 
+        stall_primary = Event()
+        release_stalled_requests = Event()
+        primary = backend_handler(database, "primary", 1)
+
+        def primary_handler(route: str) -> tuple[int, Payload] | None:
+            if stall_primary.is_set() and route in ("/ready", "/records"):
+                # Keep the connection open without sending headers until teardown.
+                release_stalled_requests.wait()
+                return None
+            return primary(route)
+
         backends = {
-            label: run_endpoint(backend_handler(database, label, version))
-            for label, version in (("primary", 1), ("standby", 1), ("canary", 2))
+            "primary": run_endpoint(primary_handler),
+            "standby": run_endpoint(backend_handler(database, "standby", 1)),
+            "canary": run_endpoint(backend_handler(database, "canary", 2)),
         }
         gateway = Gateway(backends)
-        yield Stack(gateway, run_endpoint(gateway.handle).address)
+        address = run_endpoint(gateway.handle).address
+        cleanup.callback(release_stalled_requests.set)
+        yield Stack(gateway, address, stall_primary)
 
 
 def elapsed_ms(start: float) -> float:
@@ -287,6 +309,8 @@ def select_runbook(phase: Phase) -> Mitigation:
             return Mitigation("rollback_config_to_schema_compatible_replica", "canary", "primary", "schema_mismatch")
         case (502, "upstream_unreachable", "primary"):
             return Mitigation("promote_ready_standby", "primary", "standby", "upstream_unreachable")
+        case (504, "upstream_timeout", "primary"):
+            return Mitigation("promote_ready_standby", "primary", "standby", "upstream_timeout")
         case _:
             raise RuntimeError("No automatic runbook for the observed symptoms")
 
@@ -308,6 +332,8 @@ def run_scenario(scenario: Scenario) -> RunReport:
             stack.gateway.switch("primary", "canary")
         elif scenario == "replica-loss":
             stack.gateway.backends["primary"].close()
+        elif scenario == "hung-upstream":
+            stack.stall_primary.set()
         else:
             raise ValueError("Unknown recovery scenario")
 
